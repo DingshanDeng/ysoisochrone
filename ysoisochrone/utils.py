@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-# author: Dingshan Deng @ University of Arizona
-# contact: dingshandeng@arizona.edu
+# author: Dingshan Deng @ SETI Institute
+# contact: ddeng@seti.org
 # created: 01/14/2025
 
+import glob
 import os
 import requests
 import tarfile
@@ -430,6 +431,134 @@ def read_baraffe_file(file_path):
     data_points = np.array(data_points)
 
     return data_points
+
+
+# ---------------------------------------------------------------------------------------------
+# ATMO 2020 (Phillips et al. 2020) substellar tracks
+#
+# Facts about the ATMO 2020 release that the code relies on (checked 2026-12-08 against
+# ATMO_2020_models.tar.gz, 42 MB, dated 2020-03-27):
+# - Tracks: evolutionary_tracks/ATMO_{CEQ,NEQ_weak,NEQ_strong}/MKO_WISE_IRAC/<mass>_ATMO_<chem>_vega.txt
+#   76 masses, 0.0005-0.075 Msun; ages 0.001-10 Gyr (~0.1 dex steps); Teff 200-3075 K.
+# - Columns: Mass [Msun], Age [Gyr], Teff [K], log(L/Lsun), Radius [Rsun], log g, then absolute
+#   Vega magnitudes (MKO, WISE, IRAC). The header says "L/Lsun" but the column is log10(L/Lsun).
+# - Teff and L are identical in CEQ, NEQ_weak and NEQ_strong; the chemistry only changes the
+#   magnitudes. One Teff-L grid (CEQ) therefore covers all three.
+# ---------------------------------------------------------------------------------------------
+
+ATMO2020_URL = 'https://perso.ens-lyon.fr/isabelle.baraffe/ATMO2020/ATMO_2020_models.tar.gz'
+ATMO2020_CHEMISTRIES = ('CEQ', 'NEQ_weak', 'NEQ_strong')
+ATMO2020_MAX_MASS = 0.075  # Msun, upper edge of the published grid
+
+
+def download_atmo2020_tracks(save_dir='isochrones_data', tarball=None):
+    """
+    Downloads the ATMO 2020 model archive (Phillips et al. 2020) and extracts only the
+    evolutionary tracks (evolutionary_tracks/ATMO_*/MKO_WISE_IRAC/*.txt, ~1 MB of the 42 MB archive).
+
+    Args:
+
+        save_dir: [str, optional]
+            The directory where the tracks are saved. Defaults to 'isochrones_data'.
+            The tracks end up in <save_dir>/ATMO2020/evolutionary_tracks/...
+        tarball: [str, optional]
+            Path to an already downloaded ATMO_2020_models.tar.gz. If given, nothing is downloaded.
+
+    Output:
+
+        Extracts the track files into <save_dir>/ATMO2020/.
+
+    Returns:
+
+        1 on success.
+
+    Raises:
+
+        ValueError: If the archive contains no track files.
+    """
+    out_dir = os.path.join(save_dir, 'ATMO2020')
+    os.makedirs(out_dir, exist_ok=True)
+
+    if tarball is None:
+        tarball = os.path.join(out_dir, 'ATMO_2020_models.tar.gz')
+        if not os.path.exists(tarball):
+            download_file(ATMO2020_URL, tarball)
+
+    with tarfile.open(tarball, 'r:gz') as tar:
+        members = [m for m in tar.getmembers()
+                   if m.isfile() and m.name.startswith('evolutionary_tracks/ATMO_')
+                   and '/MKO_WISE_IRAC/' in m.name and m.name.endswith('_vega.txt')]
+        if not members:
+            raise ValueError(f'No ATMO 2020 track files found in {tarball}')
+        try:
+            tar.extractall(out_dir, members=members, filter='data')  # Python >= 3.11.4 / 3.12
+        except TypeError:
+            tar.extractall(out_dir, members=members)
+
+    print(f'ATMO 2020 tracks extracted to {out_dir}')
+    print('If you end up using the ATMO 2020 tracks, please cite Phillips et al. (2020): '
+          'https://ui.adsabs.harvard.edu/abs/2020A%26A...637A..38P/abstract')
+    return 1
+
+
+def _atmo2020_track_files(atmo_dir, chemistry='CEQ'):
+    """
+    Finds the ATMO 2020 track files of one chemistry.
+
+    Args:
+
+        atmo_dir: [str]
+            Either the folder that contains evolutionary_tracks/ (as made by
+            download_atmo2020_tracks), or a flat folder of *_ATMO_<chemistry>_vega.txt files.
+        chemistry: [str, optional]
+            'CEQ' (default), 'NEQ_weak' or 'NEQ_strong'.
+
+    Returns:
+
+        files: [list of str]
+            Sorted list of track files.
+    """
+    if chemistry not in ATMO2020_CHEMISTRIES:
+        raise ValueError(f'chemistry must be one of {ATMO2020_CHEMISTRIES}, got {chemistry}')
+    pattern = f'*_ATMO_{chemistry}_vega.txt'
+    files = glob.glob(os.path.join(atmo_dir, 'evolutionary_tracks', f'ATMO_{chemistry}',
+                                   'MKO_WISE_IRAC', pattern))
+    if not files:
+        files = glob.glob(os.path.join(atmo_dir, pattern))
+    if not files:
+        raise FileNotFoundError(f'No ATMO 2020 {chemistry} track files ({pattern}) under {atmo_dir}')
+    return sorted(files)
+
+
+def read_atmo2020_file(atmo_dir, chemistry='CEQ'):
+    """
+    Reads the ATMO 2020 evolutionary tracks and returns them in the ysoisochrone format.
+
+    Args:
+
+        atmo_dir: [str]
+            Folder with the tracks (either the folder containing evolutionary_tracks/, or a
+            flat folder of *_ATMO_<chemistry>_vega.txt files).
+        chemistry: [str, optional]
+            'CEQ' (default), 'NEQ_weak' or 'NEQ_strong'. Teff and L are the same for all three.
+
+    Returns:
+
+        data_points: [np.array]
+            Array of [mass, log_age, teff, log_luminosity] data points, with
+            mass in Msun, log_age = log10(age / yr), teff in K and log_luminosity = log10(L/Lsun),
+            the same convention as read_baraffe_file. Sorted by mass, then age.
+    """
+    data_points = []
+    for file_path in _atmo2020_track_files(atmo_dir, chemistry):
+        d = np.loadtxt(file_path, comments='#', usecols=(0, 1, 2, 3), ndmin=2)
+        mass, age_gyr, teff, log_l = d[:, 0], d[:, 1], d[:, 2], d[:, 3]
+        log_age = np.log10(age_gyr * 1e9)
+        data_points.append(np.column_stack([mass, log_age, teff, log_l]))
+
+    data_points = np.vstack(data_points)
+    order = np.lexsort((data_points[:, 1], data_points[:, 0]))  # by mass, then age
+    return data_points[order]
 
 
 # def download_feiden_tracks(save_dir='isochrones_data'):
@@ -1337,6 +1466,90 @@ def create_meshgrid(data_points, min_age=0.5, max_age=1000.0, min_mass=0.0, max_
 
     # Combine Teff and Luminosity into a single 2D array (logtlogl)
     logtlogl_grid = np.stack([log_teff_grid, log_luminosity_grid], axis=-1)
+
+    return masses_i, log_age_i, logtlogl_grid, masses_grid, log_age_grid
+
+
+def create_meshgrid_trackwise(data_points, min_age=0.5, max_age=1000.0, min_mass=0.0, max_mass=7.5):
+    """
+    Creates the same age-mass meshgrid as create_meshgrid, but fills it track by track instead of
+    triangulating all track points together.
+
+    Each evolutionary track (one mass) is first interpolated linearly in log age onto the age
+    axis. Then, at each age, the tracks that exist at that age are interpolated linearly in
+    log mass onto the mass axis.
+
+    Use this for models with few tracks, where griddata (as in create_meshgrid) can connect
+    neighbouring tracks and make the grid wiggle along a track. This happens, for example, at
+    the low-mass end of Baraffe et al. (2015), which has tracks at 0.01, 0.015, 0.02 and 0.03 Msun.
+    Cells outside the range covered by the tracks at that age are NaN. In particular, nothing is
+    filled beyond the age where a track ends.
+
+    Args:
+
+        data_points: [np.array]
+            Array of [mass, log_age, teff, log_luminosity] data points, where all points of one
+            track share the same mass.
+        min_age: [float, optional] unit: Myrs
+            The minimum age of the grid. Default = 0.5 Myrs
+        max_age: [float, optional] unit: Myrs
+            The maximum age of the grid. Default = 1000 Myrs
+        min_mass: [float, optional] unit: Msolar
+            The minimum mass to include in the grid. Default = 0.0 Msolar
+        max_mass: [float, optional] unit: Msolar
+            The maximum mass to include in the grid. Default = 7.5 Msolar
+
+    Returns:
+
+        Same as create_meshgrid:
+        masses_i: [np.array]
+            1D array of the mass axis.
+        log_age_i: [np.array]
+            1D array of the log age axis.
+        logtlogl_grid: [np.array]
+            (n_age, n_mass, 2) array of [log(Teff), log(Luminosity)] values on the grid.
+        masses_grid: [np.array]
+            2D meshgrid of mass values.
+        log_age_grid: [np.array]
+            2D meshgrid of log age values.
+    """
+    masses = data_points[:, 0]
+    mass_filter = (masses >= min_mass) & (masses <= max_mass)
+    data_points = data_points[mass_filter]
+    masses, log_age = data_points[:, 0], data_points[:, 1]
+
+    # axes: built exactly as in create_meshgrid
+    log_age_unique = np.unique(log_age)
+    masses_unique = np.unique(masses)
+    min_log_age = max(np.log10(min_age * 1e6), np.nanmin(log_age_unique))
+    max_log_age = min(np.log10(max_age * 1e6), np.nanmax(log_age_unique))
+    log_age_i = np.arange(min_log_age, max_log_age + 0.01, 0.01)
+    log_masses_unique = np.log10(masses_unique)
+    masses_i = 10**np.arange(np.nanmin(log_masses_unique), np.nanmax(log_masses_unique) + 0.01, 0.01)
+
+    # step 1: each track onto the age axis
+    per_track = np.full((log_age_i.size, masses_unique.size, 2), np.nan)
+    for k, m in enumerate(masses_unique):
+        track = data_points[masses == m]
+        track = track[np.argsort(track[:, 1])]
+        inside = (log_age_i >= track[0, 1]) & (log_age_i <= track[-1, 1])
+        per_track[inside, k, 0] = np.interp(log_age_i[inside], track[:, 1], np.log10(track[:, 2]))
+        per_track[inside, k, 1] = np.interp(log_age_i[inside], track[:, 1], track[:, 3])
+
+    # step 2: at each age, across the available tracks onto the mass axis
+    logtlogl_grid = np.full((log_age_i.size, masses_i.size, 2), np.nan)
+    log_masses_i = np.log10(masses_i)
+    for i in range(log_age_i.size):
+        ok = np.isfinite(per_track[i, :, 0])
+        if ok.sum() < 2:
+            continue
+        # (a 1e-9 dex tolerance keeps nodes that sit on a track mass up to floating-point round-off)
+        inside = ((log_masses_i >= log_masses_unique[ok].min() - 1e-9)
+                  & (log_masses_i <= log_masses_unique[ok].max() + 1e-9))
+        for c in range(2):
+            logtlogl_grid[i, inside, c] = np.interp(log_masses_i[inside], log_masses_unique[ok], per_track[i, ok, c])
+
+    log_age_grid, masses_grid = np.meshgrid(log_age_i, masses_i, indexing='ij')
 
     return masses_i, log_age_i, logtlogl_grid, masses_grid, log_age_grid
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-# author: Dingshan Deng @ University of Arizona
-# contact: dingshandeng@arizona.edu
+# author: Dingshan Deng @ SETI Institute
+# contact: ddeng@seti.org
 # created: 01/14/2025
 
 import os
@@ -34,6 +34,9 @@ class Isochrone:
     # users know the default changed to the 2025 release without spamming derive_* loops.
     _parsec_v2p0_release_notice_shown = False
 
+    # Printed once per Python session the first time the ATMO 2020 grid is loaded.
+    _atmo2020_notice_shown = False
+
     def __init__(self, data_dir=None):
         """
         Initialize Isochrone object.
@@ -63,6 +66,8 @@ class Isochrone:
 
     def grid_source_phrase(self):
         """Human-readable description of where the active grid was loaded from."""
+        if self.track_type == "customize":
+            return "using a user-specified isochrone matrix"
         if self.use_builtin:
             return "using the built-in isochrones"
         return f"using the isochrones in {self.data_dir}"
@@ -75,15 +80,17 @@ class Isochrone:
         The method:
         1. Checks if the BHAC15 tracks file exists in the data directory.
         2. Downloads the file if it doesn't exist.
-        3. Reads the file, creates a meshgrid for log_age and masses, and interpolates logtlogl data.
+        3. Reads the file, creates a meshgrid for log_age and masses, and interpolates logtlogl data
+           track by track (utils.create_meshgrid_trackwise; since v1.3.0). BHAC15 has only a few
+           tracks below 0.03 Msun, where interpolating all points together made the grid wiggle.
         4. Saves the resulting grid data to a .mat file.
 
         Args:
-        
+
             None.
 
         Output:
-        
+
             Saves the .mat file to the data directory.
         """
 
@@ -99,15 +106,15 @@ class Isochrone:
         # Read the original BHAC15 tracks file
         data_points = utils.read_baraffe_file(input_file)
 
-        # Create meshgrid and interpolate the data onto the grid
-        masses_i, log_age_i, logtlogl_grid, _, _ = utils.create_meshgrid(data_points)
+        # Create meshgrid and interpolate the data onto the grid, one track at a time
+        masses_i, log_age_i, logtlogl_grid, _, _ = utils.create_meshgrid_trackwise(data_points)
 
         # Save the parsed data to a .mat file
         utils.save_as_mat(masses_i, log_age_i, logtlogl_grid, output_mat_file)
         print(f"File saved as: {output_mat_file}")
-        
+
         return 1
-    
+
     def prepare_feiden_tracks(self):
         """
         Prepares the Feiden 2016 tracks file by downloading it if necessary, reading the data,
@@ -284,6 +291,55 @@ class Isochrone:
         return 1
     
     
+    def prepare_atmo2020_tracks(self, chemistry='CEQ'):
+        """
+        Prepares the ATMO 2020 (Phillips et al. 2020) substellar tracks by downloading them if
+        necessary, reading the data, interpolating them onto a meshgrid, and saving the grid
+        as a .mat file.
+
+        The method:
+        1. Checks if the ATMO 2020 tracks exist in <data_dir>/ATMO2020/.
+        2. Downloads the archive (42 MB) and extracts the tracks if they don't exist.
+        3. Reads the tracks (Teff and L are the same for CEQ, NEQ_weak and NEQ_strong),
+           creates a meshgrid for log_age and masses (up to 0.075 Msun), and interpolates
+           logtlogl data.
+        4. Saves the resulting grid data to a .mat file.
+
+        Args:
+
+            chemistry: [str, optional]
+                Which set of track files to read: 'CEQ' (default), 'NEQ_weak' or 'NEQ_strong'.
+                Teff and L are identical in all three, so the resulting grid is the same.
+
+        Output:
+
+            Saves the .mat file to the data directory.
+        """
+
+        # Define the paths
+        input_dir = os.path.join(self.data_dir, 'ATMO2020')
+        output_mat_file = os.path.join(self.data_dir, 'ATMO2020_AgeMassGrid_YSO_matrix.mat')
+
+        # Check if the original tracks exist, download if necessary
+        track_dir = os.path.join(input_dir, 'evolutionary_tracks', f'ATMO_{chemistry}', 'MKO_WISE_IRAC')
+        if not os.path.isdir(track_dir):
+            print(f"Tracks not found in {track_dir}. Downloading the ATMO 2020 archive (42 MB).")
+            utils.download_atmo2020_tracks(save_dir=self.data_dir)
+
+        # Read the original tracks
+        data_points = utils.read_atmo2020_file(input_dir, chemistry=chemistry)
+
+        # Create meshgrid and interpolate the data onto the grid
+        masses_i, log_age_i, logtlogl_grid, _, _ = utils.create_meshgrid(
+            data_points, max_mass=utils.ATMO2020_MAX_MASS)
+
+        # Save the parsed data to a .mat file
+        utils.save_as_mat(masses_i, log_age_i, logtlogl_grid, output_mat_file)
+        print(f"File saved as: {output_mat_file}")
+
+        return 1
+
+
     def load_baraffe2015_tracks(self):
         """
         Load Baraffe isochrone tracks from .sav file and set log_age, masses, and logtlogl.
@@ -592,6 +648,54 @@ class Isochrone:
         return 1
     
     
+    def load_atmo2020_tracks(self):
+        """
+        Load the ATMO 2020 (Phillips et al. 2020) substellar tracks and set log_age, masses,
+        and logtlogl. Uses the packaged built-in matrix by default, unless the user provides
+        a custom data_dir (then the tracks are downloaded and gridded on first use).
+
+        The grid covers 0.0005-0.075 Msun and ages from 1 Myr to 1 Gyr. Phillips et al. state
+        that their model atmospheres are validated for Teff < 2000 K and were extended to
+        about 3000 K to follow the most massive brown dwarfs from very early ages.
+
+        Output:
+
+        Sets:
+
+        log_age: [array]
+            Log age values from the ATMO 2020 tracks.
+        masses: [array]
+            Mass values from the ATMO 2020 tracks.
+        logtlogl: [array]
+            Log T and Log L values from the ATMO 2020 tracks.
+        """
+
+        # Case 1: packaged built-in matrix (default)
+        if self.use_builtin:
+            data = utils.load_builtin_matrix('ATMO2020_AgeMassGrid_YSO_builtin_matrix.mat')
+
+        # Case 2: user-provided local directory
+        else:
+            input_file = os.path.join(self.data_dir, 'ATMO2020_AgeMassGrid_YSO_matrix.mat')
+            # Check if the gridded file exists, download and build it if necessary
+            if not os.path.exists(input_file):
+                self.prepare_atmo2020_tracks()
+
+            data = scipy.io.loadmat(input_file)
+
+        self.masses = data['mass'][0]
+        self.log_age = data['log_age'][0]
+        self.logtlogl = data['logt_logl']
+
+        # One-time notice (per Python session) about the validity range of the tracks.
+        if not Isochrone._atmo2020_notice_shown:
+            print("Using the ATMO 2020 tracks (Phillips et al. 2020): 0.0005-0.075 Msun, "
+                  "ages >= 1 Myr; the model atmospheres are validated for Teff < 2000 K.")
+            Isochrone._atmo2020_notice_shown = True
+
+        return 1
+
+
     def load_siess2000_tracks(self):
         """
         Load Siess2000 isochrone tracks from .sav file and set log_age, masses, and logtlogl.
@@ -1030,6 +1134,8 @@ class Isochrone:
             self.load_spots0847_tracks()
         elif track_type.lower() in ['pisa']:
             self.load_pisa_tracks()
+        elif track_type.lower() in ['atmo2020', 'atmo_2020', 'atmo', 'phillips2020']:
+            self.load_atmo2020_tracks()
         elif track_type.lower() == 'customize':
             self.load_tracks_from_customize_matrix(load_file)
         else:
@@ -1083,6 +1189,7 @@ class Isochrone:
             "spots0508": self.load_spots0508_tracks,
             "spots0847": self.load_spots0847_tracks,
             "pisa": self.load_pisa_tracks,
+            "atmo2020": self.load_atmo2020_tracks,
             # customize handled below
         }
 

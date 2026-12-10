@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-# author: Dingshan Deng @ University of Arizona
-# contact: dingshandeng@arizona.edu
+# author: Dingshan Deng @ SETI Institute
+# contact: ddeng@seti.org
 # created: 01/14/2025
 
 import numpy as np

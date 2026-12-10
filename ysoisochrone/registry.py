@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-# author: Dingshan Deng @ University of Arizona
-# contact: dingshandeng@arizona.edu
+# author: Dingshan Deng @ SETI Institute
+# contact: ddeng@seti.org
 # created: 01/13/2026
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ TRACK_ALIASES: dict[str, list[str]] = {
     "spots0508": ["spots0508"],
     "spots0847": ["spots0847"],
     "pisa": ["pisa", "pisa2011"],
+    "atmo2020": ["atmo2020", "atmo_2020", "atmo", "phillips2020"],
     "customize": ["customize", "custom", "user", "usergrid"],
 }
 
@@ -41,6 +42,7 @@ TRACK_DISPLAY: list[str] = [
     "spots0508",
     "spots0847",
     "pisa",
+    "ATMO2020 (substellar, 0.0005-0.075 Msun, ages >= 1 Myr)",
     "customize",
 ]
 

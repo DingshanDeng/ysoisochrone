@@ -19,6 +19,8 @@ ADS webpage: https://ui.adsabs.harvard.edu/abs/2015A%26A...577A..42B/abstract
 
 Data are downloaded from http://perso.ens-lyon.fr/isabelle.baraffe/BHAC15dir/
 
+Since v1.3.0 the BHAC15 grid is interpolated track by track (`utils.create_meshgrid_trackwise`). This removes the spikes that the earlier grid had along the sparse 0.01–0.03 Msun tracks.
+
 ## Feiden (2016)
 
 keyword: `feiden2016` or `feiden2016_nonmagnetic` for non-magnetic tracks; `feiden2016_magnetic` for magnetic tracks.
@@ -83,6 +85,33 @@ SPOTS Tracks with different cold photospheric spot coverages [(Somers et al. 202
 keyword: `pisa`
 
 See the paper on ads [Tognelli et al. 2011](https://scixplorer.org/abs/2011A%26A...533A.109T/abstract).
+
+## ATMO 2020 (Phillips et al. 2020)
+
+keyword: `ATMO2020` (also `atmo`, `atmo_2020`, `phillips2020`)
+
+*Added in v1.3.0 (beta).*
+
+Substellar evolutionary tracks for 0.0005–0.075 Msun (0.5–75 Mjup) from 1 Myr to 10 Gyr, computed with the ATMO 2020 atmosphere models as boundary conditions ([Phillips et al. 2020](https://ui.adsabs.harvard.edu/abs/2020A%26A...637A..38P/abstract)). The built-in grid covers 1 Myr–1 Gyr. Teff and L are the same for the equilibrium (CEQ) and non-equilibrium (NEQ weak/strong) chemistry versions, so one grid covers all three; only the synthetic magnitudes differ. The authors note that their atmospheres are validated for Teff < 2000 K and were extended to about 3000 K to follow the most massive brown dwarfs from very early ages.
+
+Two edges to keep in mind for young brown dwarfs:
+
+- the grid stops at 0.075 Msun, so targets near the hydrogen-burning limit can hit the upper mass edge;
+- the grid starts at 1 Myr (the other built-in grids start at 0.5 Myr).
+
+```python
+iso = ysoisochrone.isochrone.Isochrone()
+iso.set_tracks('ATMO2020')
+
+# or directly in the Bayesian inference
+ysoisochrone.bayesian.derive_stellar_mass_age(df_prop, model='ATMO2020')
+```
+
+With `Isochrone(data_dir=...)`, the tracks are downloaded from https://perso.ens-lyon.fr/isabelle.baraffe/ATMO2020/ (42 MB archive; only the evolutionary tracks are extracted) and gridded by `prepare_atmo2020_tracks()`.
+
+See {doc}`Tutorial 5 <notebooks/tutorial5_ysoisochrone_atmo2020>` for a worked example with brown dwarfs and planetary-mass objects.
+
+The ATMO 2020 authors ask users to contact them (Mark Phillips) before using the models in publications, so that they can check the model assumptions are adequate for the purpose.
 
 ## Useful Links
 

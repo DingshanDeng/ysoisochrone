@@ -175,6 +175,7 @@ notebooks/tutorial1_ysoisochrone_basics
 notebooks/tutorial2_ysoisochrone_customize_isochrone
 notebooks/tutorial3_ysoisochrone_apply_prior
 notebooks/tutorial4_ysoisochrone_apply_large_dataset
+notebooks/tutorial5_ysoisochrone_atmo2020
 ```
 
 ```{toctree}

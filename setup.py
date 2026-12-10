@@ -9,7 +9,7 @@ setup()
 #     version='1.1.1',
 #     description='Python package handles the young-stellar-objects isochrones, and one primary goal is to derive the stellar mass and ages from the isochrones.',
 #     author='Dingshan Deng',
-#     author_email='dingshandeng@arizona.edu',
+#     author_email='ddeng@seti.org',
 #     url="https://github.com/DingshanDeng/ysoisochrone",
 #     packages=find_packages(),
 #     # >>> NEW: include data files inside the package <<<

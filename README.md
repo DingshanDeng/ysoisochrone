@@ -4,7 +4,7 @@
 
 ## Contributors
 
-**Dingshan Deng** (dingshandeng@arizona.edu), The University of Arizona
+**Dingshan Deng** (ddeng@seti.org), SETI Institute
 
 **Ilaria Pascucci**, The University of Arizona
 
@@ -24,6 +24,8 @@ We thank the referees and editors of AAS, A&A, and JOSS journals for their const
 
 **NEW TRACKS AVAILABLE in v1.1.3:** [Siess et al. (2000)](https://ui.adsabs.harvard.edu/abs/2000A%26A...358..593S/abstract); Feiden Magnetic Tracks [(Feiden 2016)](https://ui.adsabs.harvard.edu/abs/2016A%26A...593A..99F/abstract); SPOTS Tracks with different cold photospheric
 spot coverages [(Somers et al. 2020)](https://ui.adsabs.harvard.edu/abs/2020ApJ...891...29S/abstract); and Pisa models [Tognelli et al. 2011](https://scixplorer.org/abs/2011A%26A...533A.109T/abstract).
+
+**NEW in v1.3.0 (beta):** ATMO 2020 substellar tracks for brown dwarfs and planetary-mass objects, 0.0005–0.075 Msun [(Phillips et al. 2020)](https://ui.adsabs.harvard.edu/abs/2020A%26A...637A..38P/abstract), via `set_tracks('ATMO2020')` or `model='ATMO2020'`.
 
 - Derive the stellar masses and ages from the isochrones by:
 
