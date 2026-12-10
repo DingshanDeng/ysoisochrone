@@ -44,6 +44,12 @@ TRACK_DISPLAY: list[str] = [
     "customize",
 ]
 
+# Experimental (v1.3.0 beta): canonical track name -> built-in photometry .mat in
+# ysoisochrone/data (model magnitudes on the same age-mass grid as the logt_logl matrix).
+# Used by Isochrone.load_photometry(). Empty for now; ATMO2020 is wired in when the
+# feature/atmo2020 and feature/cmd branches are integrated.
+PHOTOMETRY_FILES: dict[str, str] = {}
+
 def normalize_track_name(track_type: str) -> str:
     """
     Map a user-provided track_type to a canonical key used internally.

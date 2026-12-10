@@ -543,6 +543,245 @@ def plot_hr_diagram(isochrone, df_prop=None, ax_set=None,
     return 1
 
 
+def _band_index(bands, band):
+    """Index of `band` in the list `bands`, with a readable error listing what is available."""
+    if band not in bands:
+        raise ValueError(f"Band '{band}' is not in the photometry grid. Available bands: {', '.join(bands)}")
+    return bands.index(band)
+
+
+def _band_label(band):
+    """Escape a band name for use inside matplotlib mathtext."""
+    return r'\mathrm{%s}' % str(band).replace('_', r'\_')
+
+
+def plot_cm_diagram(isochrone, color=('MKO_J', 'MKO_K'), mag='MKO_K', df_phot=None, ax_set=None,
+                    ages_to_plot=None, masses_to_plot=None,
+                    color_stars='C0', color_masses='darkred', color_ages='grey',
+                    color_masses_text='', color_ages_text='',
+                    linestyle_masses='-', linestyle_ages='--',
+                    xlim_set=None, ylim_set=None,
+                    no_uncertainties=False,
+                    bool_mass_annotate=True,
+                    bool_age_annotate=True,
+                    bool_labels=True,
+                    bare=False,
+                    verbose=False):
+    """
+    Plots a color-magnitude diagram (CMD) with isochrones and mass tracks from the photometry
+    grid of the Isochrone class, and (optionally) the targets in df_phot.
+
+    Experimental (v1.3.0 beta): API may change.
+
+    The model magnitudes come from Isochrone.load_photometry(); if isochrone.mag_grid is not
+    loaded yet, this function calls isochrone.load_photometry() (built-in photometry of the
+    current track). For your own photometry grid call isochrone.load_photometry(load_file=...)
+    first.
+
+    Args:
+
+        isochrone: [Isochrone]
+            An instance of the Isochrone class with tracks set (set_tracks) and, ideally,
+            photometry loaded (load_photometry).
+        color: [tuple of two str, optional]
+            The two bands of the color, (band1, band2) -> band1 - band2. Default ('MKO_J', 'MKO_K').
+        mag: [str, optional]
+            The band on the y-axis (absolute magnitude). Default 'MKO_K'.
+        df_phot: [pd.DataFrame, optional]
+            Targets to overplot. Columns:
+            'Source';
+            apparent magnitudes named as the bands (e.g. 'MKO_J', 'MKO_K'), with optional
+            uncertainties 'e_<band>';
+            optional distance, either 'dist_pc' (+ optional 'e_dist_pc') or 'dist_mod'
+            (+ optional 'e_dist_mod'); without a distance column the magnitudes are taken
+            as absolute;
+            optional extinction 'A_<band>' [mag] for each band.
+            If None, no targets are plotted.
+        ax_set: [axes, optional] Default is None
+            If not None, the ax_set is the ax for the plot.
+        ages_to_plot: [list, optional]
+            Ages in years for the isochrones (default: [1e6, 3e6, 10e6, 30e6, 100e6]).
+            Ages outside the grid are skipped.
+        masses_to_plot: [list, optional]
+            Masses in Msun for the mass tracks (default: [0.005, 0.01, 0.02, 0.03, 0.05, 0.07]).
+            Masses outside the grid are skipped.
+        color_stars: [str, optional]
+            Color of the targets, default 'C0'.
+        color_masses: [str, optional]
+            Color of the mass tracks, default 'darkred'.
+        color_ages: [str, optional]
+            Color of the isochrones, default 'grey'.
+        color_masses_text: [str, optional]
+            Color of the mass annotations, default the same as color_masses.
+        color_ages_text: [str, optional]
+            Color of the age annotations, default 'k'.
+        linestyle_masses: [str, optional]
+            Linestyle of the mass tracks, default '-'.
+        linestyle_ages: [str, optional]
+            Linestyle of the isochrones, default '--'.
+        xlim_set: [list, optional]
+            [xlim_left, xlim_right]; default is None (automatic).
+        ylim_set: [list, optional]
+            [ylim_bottom, ylim_top], passed to set_ylim as given, so put the fainter magnitude
+            first, e.g. [16, 6]; default is None (automatic, brighter magnitudes up).
+        no_uncertainties: [bool, optional]
+            If True, plot the targets without error bars. Default False.
+        bool_mass_annotate: [bool, optional]
+            If True, annotate the mass tracks.
+        bool_age_annotate: [bool, optional]
+            If True, annotate the isochrones.
+        bool_labels: [bool, optional]
+            If True, add the labels and the legend.
+        bare: [bool, optional]
+            If True, plot only the targets and the lines, without annotations, legend or axis labels.
+        verbose: [bool, optional]
+            If True, print which ages/masses were skipped.
+
+    Returns:
+
+        ax: [matplotlib.axes.Axes]
+            The axes with the CMD.
+    """
+    if getattr(isochrone, 'mag_grid', None) is None:
+        isochrone.load_photometry()
+
+    bands = list(isochrone.mag_bands)
+    band1, band2 = color
+    i1, i2, im = _band_index(bands, band1), _band_index(bands, band2), _band_index(bands, mag)
+
+    mag_grid = isochrone.mag_grid
+    color_iso = mag_grid[:, :, i1] - mag_grid[:, :, i2]   # (n_age, n_mass)
+    mag_iso = mag_grid[:, :, im]
+
+    if ages_to_plot is None:
+        ages_to_plot = [1.0e6, 3.0e6, 10.0e6, 30.0e6, 100.0e6]  # years
+    log_ages_to_plot = np.log10(ages_to_plot)
+    if masses_to_plot is None:
+        masses_to_plot = [0.005, 0.01, 0.02, 0.03, 0.05, 0.07]  # Msun
+
+    if color_masses_text == '':
+        color_masses_text = color_masses
+    if color_ages_text == '':
+        color_ages_text = 'k'
+
+    # --- targets -----------------------------------------------------------------------------
+    x_star = y_star = xerr_star = yerr_star = None
+    if df_phot is not None and not df_phot.empty:
+        n = len(df_phot)
+
+        def col(name, default=0.0):
+            if name in df_phot.columns:
+                return df_phot[name].to_numpy(dtype=float)
+            return np.full(n, default)
+
+        for b in (band1, band2, mag):
+            if b not in df_phot.columns:
+                raise ValueError(f"df_phot has no column '{b}' (apparent magnitude in that band).")
+
+        dist_pc = df_phot['dist_pc'].to_numpy(dtype=float) if 'dist_pc' in df_phot.columns else None
+        dist_mod = df_phot['dist_mod'].to_numpy(dtype=float) if 'dist_mod' in df_phot.columns else None
+        if dist_pc is not None and dist_mod is not None:
+            raise ValueError("df_phot has both 'dist_pc' and 'dist_mod'; keep only one.")
+
+        # color is distance-independent; only extinction matters
+        x_star = (col(band1) - col('A_' + band1)) - (col(band2) - col('A_' + band2))
+        y_star = utils.apparent_to_absolute_mag(col(mag), dist_pc=dist_pc, dist_mod=dist_mod,
+                                                A=col('A_' + mag))
+
+        if not no_uncertainties:
+            xerr_star = np.sqrt(col('e_' + band1) ** 2 + col('e_' + band2) ** 2)
+            if dist_pc is not None:
+                e_dm = 5.0 / np.log(10.0) * col('e_dist_pc') / dist_pc
+            else:
+                e_dm = col('e_dist_mod')
+            yerr_star = np.sqrt(col('e_' + mag) ** 2 + e_dm ** 2)
+
+    # --- figure ------------------------------------------------------------------------------
+    if ax_set is None:
+        fig, ax = plt.subplots(figsize=(7, 6))
+    else:
+        ax = ax_set
+
+    if x_star is not None:
+        label_t = 'stars' if bool_labels else None
+        if xerr_star is not None:
+            ax.errorbar(x_star, y_star, xerr=xerr_star, yerr=yerr_star, fmt='o', color=color_stars,
+                        label=label_t, alpha=0.7)
+        else:
+            ax.scatter(x_star, y_star, color=color_stars, label=label_t)
+
+    # isochrones (rows of the grid); NaN cells (outside the tracks) break the lines
+    first = True
+    for age in log_ages_to_plot:
+        if age < np.nanmin(isochrone.log_age) - 1e-6 or age > np.nanmax(isochrone.log_age) + 1e-6:
+            if verbose:
+                print(f'{10**age/1e6:.2f} Myr is skipped: outside the grid ages '
+                      f'({10**np.nanmin(isochrone.log_age)/1e6:.2f}-{10**np.nanmax(isochrone.log_age)/1e6:.0f} Myr)')
+            continue
+        idx_age = np.nanargmin(np.abs(isochrone.log_age - age))
+        xs, ys = color_iso[idx_age, :], mag_iso[idx_age, :]
+        if not np.any(np.isfinite(xs) & np.isfinite(ys)):
+            continue
+        label_t = 'isochrones' if (first and bool_labels) else None
+        first = False
+        ax.plot(xs, ys, linestyle_ages, color=color_ages, label=label_t)
+
+        if not bare and bool_age_annotate:
+            # annotate at the bright (high-mass) end of the isochrone
+            good = np.where(np.isfinite(xs) & np.isfinite(ys))[0]
+            j = good[np.argmin(ys[good])]
+            age_myr = 10**age / 1e6
+            annotate_t = f'{age_myr:.1f} Myr' if age_myr < 1.0 else f'{age_myr:.0f} Myr'
+            ax.annotate(annotate_t, xy=(xs[j], ys[j]), ha='left', va='bottom', fontsize=10,
+                        color=color_ages_text)
+
+    # mass tracks (columns of the grid)
+    first = True
+    for m in masses_to_plot:
+        if m < np.nanmin(isochrone.masses) - 1e-12 or m > np.nanmax(isochrone.masses) + 1e-12:
+            if verbose:
+                print(f'{m:g} Msun is skipped: outside the grid masses '
+                      f'({np.nanmin(isochrone.masses):g}-{np.nanmax(isochrone.masses):g} Msun)')
+            continue
+        idx_mass = np.nanargmin(np.abs(isochrone.masses - m))
+        xs, ys = color_iso[:, idx_mass], mag_iso[:, idx_mass]
+        if not np.any(np.isfinite(xs) & np.isfinite(ys)):
+            if verbose:
+                print(f'{m:g} Msun is skipped: no photometry on the grid at this mass')
+            continue
+        label_t = 'tracks' if (first and bool_labels) else None
+        first = False
+        ax.plot(xs, ys, linestyle_masses, color=color_masses, label=label_t)
+
+        if not bare and bool_mass_annotate:
+            # annotate at the youngest (brightest) point of the track
+            good = np.where(np.isfinite(xs) & np.isfinite(ys))[0]
+            j = good[0]
+            annotate_t = f'{m:.2f}' if m >= 0.01 else f'{m:.3f}'
+            ax.annotate(annotate_t, xy=(xs[j], ys[j]), ha='center', va='bottom', fontsize=10,
+                        color=color_masses_text)
+
+    # --- limits: brighter magnitudes up ----------------------------------------------------
+    if xlim_set is not None:
+        ax.set_xlim(xlim_set)
+    if ylim_set is not None:
+        ax.set_ylim(ylim_set)
+    else:
+        ymin, ymax = ax.get_ylim()
+        ax.set_ylim(max(ymin, ymax), min(ymin, ymax))
+
+    if not bare:
+        ax.set_xlabel(r'$%s - %s$ [mag]' % (_band_label(band1), _band_label(band2)), fontsize=14)
+        ax.set_ylabel(r'$M_{%s}$ [mag]' % _band_label(mag), fontsize=14)
+        if bool_labels:
+            ax.legend(loc='upper left', bbox_to_anchor=[1.0, 1.0])
+
+    if ax_set is None:
+        plt.show()
+
+    return ax
+
+
 def plot_likelihood_1d(log_masses_dummy, likelihood, best_log_mass, lower_mass, upper_mass, source=None):
     """
     Plots the likelihood function for stellar mass.

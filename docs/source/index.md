@@ -182,6 +182,7 @@ notebooks/tutorial4_ysoisochrone_apply_large_dataset
 :maxdepth: 2
 
 models
+cmd
 ```
 
 ```{toctree}

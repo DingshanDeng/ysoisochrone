@@ -5,6 +5,7 @@
 # created: 01/14/2025
 
 import os
+import numpy as np
 import scipy.io
 # from scipy.interpolate import griddata
 from ysoisochrone import utils
@@ -60,6 +61,11 @@ class Isochrone:
         self.masses = None
         self.logtlogl = None
         self.track_type = None            # canonical name of the last set_tracks() call
+
+        # Experimental (v1.3.0 beta) photometry grid, filled by load_photometry()
+        self.mag_grid = None
+        self.mag_bands = None
+        self.mag_system = None
 
     def grid_source_phrase(self):
         """Human-readable description of where the active grid was loaded from."""
@@ -1134,3 +1140,79 @@ class Isochrone:
             Array of log(T) and log(L) values.
         """
         return self.log_age, self.masses, self.logtlogl
+
+    def load_photometry(self, load_file=None, verbose=False):
+        """
+        Load the model magnitudes (photometry grid) that go with the current tracks.
+
+        Experimental (v1.3.0 beta): API may change.
+
+        The photometry grid holds absolute magnitudes on the same age-mass grid as the
+        logt_logl matrix (see utils.create_photometry_grid / utils.save_photometry_mat).
+        It is used by plotting.plot_cm_diagram. Call set_tracks() first.
+
+        Args:
+
+            load_file: [str, optional]
+                Path to a photometry .mat file (e.g. one you built from your own tracks).
+                If None (default), the built-in photometry grid for the current track
+                (registry.PHOTOMETRY_FILES) is used.
+            verbose: [bool, optional]
+                If True, print the bands that were loaded. Default False.
+
+        Sets:
+
+            mag_grid: [array]
+                (n_age, n_mass, n_band) array of absolute magnitudes.
+            mag_bands: [list of str]
+                Names of the bands.
+            mag_system: [str]
+                Magnitude system (e.g. 'Vega').
+
+        Returns:
+
+            1 on success.
+
+        Raises:
+
+            ValueError: if no tracks are set, if the current track has no built-in
+                photometry and no load_file is given, or if the photometry grid axes
+                do not match the current tracks.
+        """
+        if self.masses is None or self.log_age is None:
+            raise ValueError("No tracks are set. Call set_tracks(...) before load_photometry().")
+
+        if load_file is None:
+            fname = registry.PHOTOMETRY_FILES.get(self.track_type)
+            if fname is None:
+                available = ", ".join(sorted(registry.PHOTOMETRY_FILES)) or "none yet"
+                raise ValueError(
+                    f"No built-in photometry for track '{self.track_type}'. "
+                    f"Tracks with built-in photometry: {available}. "
+                    "Pass load_file=... to use your own photometry grid "
+                    "(see utils.create_photometry_grid and utils.save_photometry_mat)."
+                )
+            phot = utils.load_photometry_mat(fname)
+            source = f"built-in {fname}"
+        else:
+            phot = utils.load_photometry_mat(load_file)
+            source = load_file
+
+        same_axes = (phot['mass'].shape == np.shape(self.masses)
+                     and phot['log_age'].shape == np.shape(self.log_age)
+                     and np.allclose(phot['mass'], self.masses)
+                     and np.allclose(phot['log_age'], self.log_age))
+        if not same_axes:
+            raise ValueError(
+                f"The photometry grid in {source} does not share the mass/age axes of the "
+                f"current tracks ('{self.track_type}'): build it on the same grid as the "
+                "logt_logl matrix."
+            )
+
+        self.mag_grid = phot['mag_grid']
+        self.mag_bands = phot['bands']
+        self.mag_system = phot['mag_system']
+
+        if verbose:
+            print(f"Loaded photometry ({self.mag_system}) from {source}: {', '.join(self.mag_bands)}")
+        return 1

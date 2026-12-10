@@ -1370,6 +1370,184 @@ def save_as_mat(masses, log_age, logtlogl, save_path):
     return 1
 
 
+# ---------------------------------------------------------------------------------------------
+# Photometry grids (experimental, v1.3.0 beta): model magnitudes on the age-mass grid, stored
+# in a separate .mat next to the logt_logl matrix so that the existing grid format is unchanged.
+# ---------------------------------------------------------------------------------------------
+
+def create_photometry_grid(mass, log_age, mags, masses_i, log_age_i, interpolation_method='linear'):
+    """
+    Interpolates model magnitudes onto the same age-mass grid as create_meshgrid.
+
+    Experimental (v1.3.0 beta): API may change.
+
+    The interpolation is done in the same coordinates as create_meshgrid, i.e. (log_age, mass),
+    so that the photometry grid lines up node by node with the logt_logl grid built from the
+    same tracks.
+
+    Args:
+
+        mass: [np.array]
+            1D array (N,) of the masses [Msun] of the raw track points.
+        log_age: [np.array]
+            1D array (N,) of log10(age/yr) of the raw track points.
+        mags: [np.array]
+            2D array (N, n_band) of absolute magnitudes of the raw track points.
+        masses_i: [np.array]
+            1D mass axis of the grid [Msun], as returned by create_meshgrid.
+        log_age_i: [np.array]
+            1D log(age/yr) axis of the grid, as returned by create_meshgrid.
+        interpolation_method: [str, optional]
+            The interpolation method used in griddata. Default 'linear'.
+
+    Returns:
+
+        mag_grid: [np.array]
+            3D array (n_age, n_mass, n_band) of magnitudes on the grid (NaN outside the tracks).
+    """
+    mass = np.asarray(mass, dtype=float)
+    log_age = np.asarray(log_age, dtype=float)
+    mags = np.asarray(mags, dtype=float)
+    if mags.ndim == 1:
+        mags = mags[:, None]
+    if not (mass.shape[0] == log_age.shape[0] == mags.shape[0]):
+        raise ValueError("mass, log_age and mags must have the same number of rows.")
+
+    log_age_grid, masses_grid = np.meshgrid(log_age_i, masses_i, indexing='ij')
+
+    mag_grid = np.full(log_age_grid.shape + (mags.shape[1],), np.nan)
+    for k in range(mags.shape[1]):
+        good = np.isfinite(mags[:, k])
+        mag_grid[:, :, k] = griddata((log_age[good], mass[good]), mags[good, k],
+                                     (log_age_grid, masses_grid), method=interpolation_method)
+    return mag_grid
+
+
+def save_photometry_mat(masses, log_age, mag_grid, bands, save_path, mag_system='Vega', chemistry=''):
+    """
+    Saves a photometry grid (see create_photometry_grid) into a .mat file.
+
+    Experimental (v1.3.0 beta): API may change.
+
+    Args:
+
+        masses: [np.array]
+            1D mass axis of the grid [Msun] (same as the logt_logl matrix).
+        log_age: [np.array]
+            1D log(age/yr) axis of the grid (same as the logt_logl matrix).
+        mag_grid: [np.array]
+            3D array (n_age, n_mass, n_band) of absolute magnitudes.
+        bands: [list of str]
+            Names of the n_band bands, e.g. ['MKO_J', 'MKO_K'].
+        save_path: [str]
+            Path to save the .mat file.
+        mag_system: [str, optional]
+            Magnitude system, default 'Vega'.
+        chemistry: [str, optional]
+            Free-text note on the model variant (e.g. 'CEQ' for ATMO 2020). Default ''.
+
+    Returns:
+
+        1 on success.
+    """
+    bands = [str(b) for b in bands]
+    if np.shape(mag_grid)[-1] != len(bands):
+        raise ValueError(f"mag_grid has {np.shape(mag_grid)[-1]} bands but {len(bands)} band names were given.")
+    data_dict = {
+        'mass': np.asarray(masses, dtype=float),
+        'log_age': np.asarray(log_age, dtype=float),
+        'mag_grid': np.asarray(mag_grid, dtype=float),
+        'bands': np.array(bands, dtype=object),
+        'mag_system': str(mag_system),
+        'chemistry': str(chemistry),
+    }
+    scipy.io.savemat(save_path, data_dict, do_compression=True)
+    print(f"Photometry grid saved to {save_path}")
+    return 1
+
+
+def _mat_str(value):
+    """Turn a string loaded by scipy.io.loadmat back into a plain Python str."""
+    arr = np.asarray(value)
+    if arr.size == 0:
+        return ''
+    return str(arr.ravel()[0]).strip()
+
+
+def load_photometry_mat(path_or_builtin_name):
+    """
+    Loads a photometry grid saved by save_photometry_mat.
+
+    Experimental (v1.3.0 beta): API may change.
+
+    Args:
+
+        path_or_builtin_name: [str]
+            Path to a .mat file, or the name of a photometry .mat shipped in ysoisochrone/data.
+
+    Returns:
+
+        phot: [dict]
+            Dictionary with keys
+            'mass' (1D [Msun]), 'log_age' (1D log(age/yr)), 'mag_grid' (n_age, n_mass, n_band),
+            'bands' (list of str), 'mag_system' (str) and 'chemistry' (str).
+    """
+    if os.path.exists(path_or_builtin_name):
+        data = scipy.io.loadmat(path_or_builtin_name)
+    else:
+        data = load_builtin_matrix(path_or_builtin_name)
+
+    bands = [str(np.asarray(b).ravel()[0]).strip() if np.asarray(b).size else ''
+             for b in np.asarray(data['bands']).ravel()]
+    mag_grid = np.asarray(data['mag_grid'], dtype=float)
+    if mag_grid.ndim == 2:  # a single band is saved as 2D by savemat
+        mag_grid = mag_grid[:, :, None]
+
+    return {
+        'mass': np.asarray(data['mass'], dtype=float).ravel(),
+        'log_age': np.asarray(data['log_age'], dtype=float).ravel(),
+        'mag_grid': mag_grid,
+        'bands': bands,
+        'mag_system': _mat_str(data.get('mag_system', '')),
+        'chemistry': _mat_str(data.get('chemistry', '')),
+    }
+
+
+def apparent_to_absolute_mag(m, dist_pc=None, dist_mod=None, A=0.0):
+    """
+    Converts apparent magnitudes to absolute magnitudes: M = m - dist_mod - A.
+
+    Experimental (v1.3.0 beta): API may change.
+
+    Args:
+
+        m: [float or np.array]
+            Apparent magnitude(s).
+        dist_pc: [float or np.array, optional]
+            Distance(s) in pc; dist_mod = 5 log10(dist_pc / 10).
+        dist_mod: [float or np.array, optional]
+            Distance modulus(es). Give either dist_pc or dist_mod, not both.
+            If neither is given, m is taken to be already absolute (only A is removed).
+        A: [float or np.array, optional]
+            Extinction in the same band [mag]. Default 0.
+
+    Returns:
+
+        M: [float or np.array]
+            Absolute magnitude(s).
+    """
+    if dist_pc is not None and dist_mod is not None:
+        raise ValueError("Give either dist_pc or dist_mod, not both.")
+    if dist_pc is not None:
+        dist_pc = np.asarray(dist_pc, dtype=float)
+        if np.any(dist_pc <= 0):
+            raise ValueError("dist_pc must be positive.")
+        dist_mod = 5.0 * np.log10(dist_pc / 10.0)
+    if dist_mod is None:
+        dist_mod = 0.0
+    return np.asarray(m, dtype=float) - dist_mod - np.asarray(A, dtype=float)
+
+
 def compare_grids(loaded_data_py, loaded_data_idl, gridnames=['Python', 'IDL'], plot=True):
     """
     Compares the Python and IDL-generated grids by interpolating the Python grid onto the sparser IDL grid
