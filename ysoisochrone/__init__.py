@@ -1,6 +1,6 @@
 """
- ysoisochrone v1.2.0
- Dingshan Deng, Sep 2024 - Aug 2026
+ ysoisochrone v1.3.0b1 (beta)
+ Dingshan Deng, Sep 2024 - Dec 2026
 """
 
 # from . import constants
