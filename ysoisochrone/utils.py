@@ -1554,6 +1554,62 @@ def create_meshgrid_trackwise(data_points, min_age=0.5, max_age=1000.0, min_mass
     return masses_i, log_age_i, logtlogl_grid, masses_grid, log_age_grid
 
 
+def extend_grid_to_lower_masses(masses, log_age, logtlogl, masses_low, log_age_low, logtlogl_low):
+    """
+    Extends a grid below its lowest mass with the values of a second (lower-mass) grid.
+
+    The result keeps the first grid unchanged, including its age axis. Its log-mass axis is
+    continued downwards with the same step, as far as the second grid reaches. The new
+    lower-mass columns are filled from the second grid by linear interpolation in
+    (log age, log mass); they are NaN where the second grid has no values (e.g. ages outside
+    its age range, beyond half an age step).
+
+    Used for the Baraffe2015 + ATMO2020 grid (registry name 'baraffe2015_atmo2020'): BHAC15 down to
+    0.01 Msun, and ATMO 2020 below 0.01 Msun, where BHAC15 has no tracks.
+
+    Args:
+
+        masses, log_age, logtlogl: [np.array]
+            The main grid: 1D mass axis [Msun] with a uniform step in log mass, 1D log(age/yr)
+            axis, and (n_age, n_mass, 2) array of [log Teff, log L].
+        masses_low, log_age_low, logtlogl_low: [np.array]
+            The grid used below the lowest mass of the main grid, in the same format.
+
+    Returns:
+
+        masses_out: [np.array]
+            1D mass axis, from the lowest mass reached by the second grid to the top of the main grid.
+        log_age: [np.array]
+            The age axis of the main grid (unchanged).
+        logtlogl_out: [np.array]
+            (n_age, n_mass_out, 2) array of [log Teff, log L].
+    """
+    from scipy.interpolate import RegularGridInterpolator
+
+    log_m = np.log10(masses)
+    step = np.median(np.diff(log_m))
+    n_ext = int(np.floor((log_m[0] - np.log10(np.nanmin(masses_low))) / step + 1e-6))
+    if n_ext <= 0:
+        return masses, log_age, logtlogl
+    log_m_ext = log_m[0] - step * np.arange(n_ext, 0, -1)
+
+    # ages within half an age step outside the second grid use its edge values (e.g. the BHAC15 node at
+    # log age 5.999 takes the ATMO 2020 values at 6.0, its first age)
+    half_step = 0.5 * np.median(np.diff(log_age))
+    lo, hi = np.min(log_age_low), np.max(log_age_low)
+    log_age_query = np.where((log_age < lo) & (log_age >= lo - half_step), lo, log_age)
+    log_age_query = np.where((log_age_query > hi) & (log_age_query <= hi + half_step), hi, log_age_query)
+
+    age_mesh, mass_mesh = np.meshgrid(log_age_query, log_m_ext, indexing='ij')
+    ext = np.stack([RegularGridInterpolator((log_age_low, np.log10(masses_low)), logtlogl_low[..., k],
+                                            bounds_error=False, fill_value=np.nan)((age_mesh, mass_mesh))
+                    for k in range(2)], axis=-1)
+
+    masses_out = np.concatenate([10**log_m_ext, masses])
+    logtlogl_out = np.concatenate([ext, logtlogl], axis=1)
+    return masses_out, log_age, logtlogl_out
+
+
 def save_as_mat(masses, log_age, logtlogl, save_path):
     """
     Saves the extracted data into a .mat file.

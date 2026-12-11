@@ -168,8 +168,8 @@ def test_hybrid_track_selection():
     # ATMO 2020 below 2000 K, Baraffe 2015 from 2000 K
     assert registry.hybrid_track('Baraffe_n_ATMO2020', 1900.0) == 'atmo2020'
     assert registry.hybrid_track('Baraffe_n_ATMO2020', 1999.9) == 'atmo2020'
-    assert registry.hybrid_track('Baraffe_n_ATMO2020', 2000.0) == 'baraffe2015'
-    assert registry.hybrid_track('baraffe_n_atmo', 2100.0) == 'baraffe2015'
+    assert registry.hybrid_track('Baraffe_n_ATMO2020', 2000.0) == 'baraffe2015_atmo2020'
+    assert registry.hybrid_track('baraffe_n_atmo', 2100.0) == 'baraffe2015_atmo2020'
     # the default model keeps its rule: Feiden only above 3900 K, NaN goes to Baraffe
     assert registry.hybrid_track('Baraffe_n_Feiden', 3900.0) == 'baraffe2015'
     assert registry.hybrid_track('Baraffe_n_Feiden', 3900.1) == 'feiden2016'
@@ -179,15 +179,20 @@ def test_hybrid_track_selection():
     assert registry.hybrid_track('ATMO2020', 1900.0) is None
 
 
-def test_baraffe_n_atmo2020_uses_one_model_per_target():
-    """A 1900 K target gets exactly the ATMO2020 result, a 2100 K target exactly the Baraffe2015 result."""
+def test_baraffe_n_atmo2020_uses_one_model_per_target(tmp_path):
+    """A 1900 K target gets exactly the ATMO2020 result; a 2100 K target exactly the result on the
+    Baraffe2015 grid extended with ATMO2020 below 0.01 Msun."""
     lum = np.array([10**-3.6, 10**-3.4])
     df = pd.DataFrame({'Source': ['cool_1900K', 'warm_2100K'], 'Teff[K]': [1900.0, 2100.0],
                        'e_Teff[K]': [100.0, 100.0], 'Luminosity[Lsun]': lum,
                        'e_Luminosity[Lsun]': lum * np.log(10) * 0.2})
     m_c, a_c, *_ = bayesian.derive_stellar_mass_age(df, model='Baraffe_n_ATMO2020')
     m_a, a_a, *_ = bayesian.derive_stellar_mass_age(df.iloc[[0]], model='ATMO2020')
-    m_b, a_b, *_ = bayesian.derive_stellar_mass_age(df.iloc[[1]], model='Baraffe2015')
+    iso_b = Isochrone()
+    iso_b.set_tracks('baraffe2015_atmo2020')
+    hot_grid = os.path.join(str(tmp_path), 'hot.mat')
+    utils.save_as_mat(iso_b.masses, iso_b.log_age, iso_b.logtlogl, hot_grid)
+    m_b, a_b, *_ = bayesian.derive_stellar_mass_age(df.iloc[[1]], model='customize', isochrone_mat_file=hot_grid)
     assert np.allclose(m_c[0], m_a[0]) and np.allclose(a_c[0], a_a[0])
     assert np.allclose(m_c[1], m_b[0]) and np.allclose(a_c[1], a_b[0])
 
@@ -202,3 +207,33 @@ def test_baraffe_n_atmo2020_other_entry_points():
     assert np.allclose(np.asarray(res[0])[0], np.asarray(res_a[0])[0])
     out = bayesian.derive_stellar_mass_age_closest_track(df, model='Baraffe_n_ATMO2020')
     assert np.all(np.isfinite(np.asarray(out[0], dtype=float)))
+
+
+def test_baraffe2015_atmo2020_grid():
+    """BHAC15 unchanged from 0.01 Msun up; ATMO 2020 below, on the same 0.01 dex mass steps."""
+    hot = Isochrone()
+    hot.set_tracks('baraffe2015_atmo2020')
+    bhac = Isochrone()
+    bhac.set_tracks('baraffe2015')
+    atmo = Isochrone()
+    atmo.set_tracks('atmo2020')
+
+    n_low = hot.masses.size - bhac.masses.size
+    assert n_low > 0 and hot.masses[0] >= atmo.masses[0] * (1 - 1e-9) and hot.masses[0] < 0.00052
+    assert np.allclose(np.diff(np.log10(hot.masses)), 0.01)
+    assert np.array_equal(hot.log_age, bhac.log_age)
+    assert np.allclose(hot.masses[n_low:], bhac.masses)
+    assert np.array_equal(hot.logtlogl[:, n_low:], bhac.logtlogl, equal_nan=True)
+    assert np.all(hot.masses[:n_low] < 0.01)
+
+    # below 0.01 Msun the values follow ATMO 2020 (nodes 0.003 dex apart in mass)
+    i = np.argmin(np.abs(hot.log_age - np.log10(5e6)))
+    ia = np.argmin(np.abs(atmo.log_age - np.log10(5e6)))
+    j = np.argmin(np.abs(hot.masses - 0.005))
+    ja = np.argmin(np.abs(atmo.masses - 0.005))
+    assert abs(hot.logtlogl[i, j, 0] - atmo.logtlogl[ia, ja, 0]) < 0.01
+
+    # the BHAC15 node at log age 5.999 (1 Myr) is filled from ATMO's first age; younger ages are not
+    i1 = np.argmin(np.abs(hot.log_age - 6.0))
+    assert np.all(np.isfinite(hot.logtlogl[i1, :n_low, 0]))
+    assert np.all(np.isnan(hot.logtlogl[0, :n_low, 0]))

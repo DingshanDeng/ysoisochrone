@@ -23,6 +23,7 @@ TRACK_ALIASES: dict[str, list[str]] = {
     "spots0847": ["spots0847"],
     "pisa": ["pisa", "pisa2011"],
     "atmo2020": ["atmo2020", "atmo_2020", "atmo", "phillips2020"],
+    "baraffe2015_atmo2020": ["baraffe2015_atmo2020", "baraffe_atmo2020", "baraffe2015_atmo"],
     "customize": ["customize", "custom", "user", "usergrid"],
 }
 
@@ -43,6 +44,7 @@ TRACK_DISPLAY: list[str] = [
     "spots0847",
     "pisa",
     "ATMO2020 (substellar, 0.0005-0.075 Msun, ages >= 1 Myr)",
+    "Baraffe2015_ATMO2020 (Baraffe2015, extended with ATMO2020 below 0.01 Msun)",
     "customize",
 ]
 
@@ -56,16 +58,17 @@ HYBRID_MODELS: dict[str, dict] = {
         "aliases": ["baraffe_n_feiden"],
         "t_switch": 3900.0, "cool": "baraffe2015", "hot": "feiden2016", "hot_includes_switch": False,
     },
-    # v1.3.0: ATMO 2020 below 2000 K (where its atmospheres are validated), Baraffe et al. (2015) from 2000 K
+    # v1.3.0: ATMO 2020 below 2000 K (where its atmospheres are validated); from 2000 K, Baraffe et al. (2015),
+    # extended with ATMO 2020 below 0.01 Msun, where BHAC15 has no tracks
     "baraffe_n_atmo2020": {
         "aliases": ["baraffe_n_atmo2020", "baraffe_n_atmo", "atmo2020_n_baraffe", "atmo_n_baraffe"],
-        "t_switch": 2000.0, "cool": "atmo2020", "hot": "baraffe2015", "hot_includes_switch": True,
+        "t_switch": 2000.0, "cool": "atmo2020", "hot": "baraffe2015_atmo2020", "hot_includes_switch": True,
     },
 }
 
 HYBRID_DISPLAY: list[str] = [
     "Baraffe_n_Feiden (Baraffe2015 up to 3900 K, Feiden2016 above)",
-    "Baraffe_n_ATMO2020 (ATMO2020 below 2000 K, Baraffe2015 from 2000 K)",
+    "Baraffe_n_ATMO2020 (ATMO2020 below 2000 K; from 2000 K, Baraffe2015 with ATMO2020 below 0.01 Msun)",
 ]
 
 

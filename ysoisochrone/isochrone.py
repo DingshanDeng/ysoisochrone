@@ -36,6 +36,8 @@ class Isochrone:
 
     # Printed once per Python session the first time the ATMO 2020 grid is loaded.
     _atmo2020_notice_shown = False
+    # combined grids built from other grids, cached per data_dir for the Python session
+    _combined_grid_cache = {}
 
     def __init__(self, data_dir=None):
         """
@@ -1152,6 +1154,45 @@ class Isochrone:
         
         return 1
     
+    def load_baraffe2015_atmo2020_tracks(self):
+        """
+        Load the Baraffe et al. (2015) grid extended below 0.01 Msun with ATMO 2020 (Phillips et al.
+        2020), where BHAC15 has no tracks, and set log_age, masses, and logtlogl.
+
+        This is the grid that model='Baraffe_n_ATMO2020' uses for targets with Teff >= 2000 K
+        (targets below 2000 K use the ATMO 2020 grid alone). Down to 0.01 Msun it is exactly the
+        BHAC15 grid. Below, its mass axis continues with the same 0.01 dex step down to 0.0005 Msun,
+        filled from the ATMO 2020 grid (interpolated linearly in log age and log mass; ATMO 2020
+        starts at 1 Myr). Both grids come from the built-in matrices, or from data_dir if given.
+        The combined grid is built once per data_dir and Python session.
+
+        Output:
+
+        Sets:
+
+        log_age: [array]
+            Log age values (the BHAC15 age axis).
+        masses: [array]
+            Mass values, 0.0005-1.4 Msun.
+        logtlogl: [array]
+            Log T and Log L values.
+        """
+        key = ('baraffe2015_atmo2020', self.data_dir)
+        if key not in Isochrone._combined_grid_cache:
+            bhac = Isochrone(self.data_dir)
+            bhac.set_tracks('baraffe2015')
+            atmo = Isochrone(self.data_dir)
+            atmo.set_tracks('atmo2020')
+            Isochrone._combined_grid_cache[key] = utils.extend_grid_to_lower_masses(
+                bhac.masses, bhac.log_age, bhac.logtlogl, atmo.masses, atmo.log_age, atmo.logtlogl)
+
+        masses, log_age, logtlogl = Isochrone._combined_grid_cache[key]
+        self.masses = masses.copy()
+        self.log_age = log_age.copy()
+        self.logtlogl = logtlogl.copy()
+
+        return 1
+
     def set_tracks(self, track_type, load_file='', verbose=False):
         """
         Set the isochrone tracks based on track_type.
@@ -1190,6 +1231,7 @@ class Isochrone:
             "spots0847": self.load_spots0847_tracks,
             "pisa": self.load_pisa_tracks,
             "atmo2020": self.load_atmo2020_tracks,
+            "baraffe2015_atmo2020": self.load_baraffe2015_atmo2020_tracks,
             # customize handled below
         }
 

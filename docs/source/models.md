@@ -107,7 +107,7 @@ iso.set_tracks('ATMO2020')
 ysoisochrone.bayesian.derive_stellar_mass_age(df_prop, model='ATMO2020')
 ```
 
-**Combined with BHAC15:** `model='Baraffe_n_ATMO2020'` works like the default `'Baraffe_n_Feiden'`. The observed Teff of each target picks one grid: ATMO 2020 below 2000 K, Baraffe et al. (2015) from 2000 K. The two models are not blended. It is accepted by `derive_stellar_mass_age`, `derive_stellar_mass_assuming_age` and the closest-track functions.
+**Combined with BHAC15:** `model='Baraffe_n_ATMO2020'` works like the default `'Baraffe_n_Feiden'`. The observed Teff of each target picks one grid: ATMO 2020 below 2000 K; from 2000 K, Baraffe et al. (2015), extended with ATMO 2020 below 0.01 Msun where BHAC15 has no tracks (this grid is also available as `set_tracks('Baraffe2015_ATMO2020')`). The two models are not blended. It is accepted by `derive_stellar_mass_age`, `derive_stellar_mass_assuming_age` and the closest-track functions.
 
 ```python
 ysoisochrone.bayesian.derive_stellar_mass_age(df_prop, model='Baraffe_n_ATMO2020')

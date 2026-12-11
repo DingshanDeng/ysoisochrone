@@ -274,7 +274,7 @@ def derive_stellar_mass_age(df_prop, model='Baraffe_n_Feiden', isochrone_data_di
             DataFrame containing stellar properties (Teff, Luminosity, etc.).
             The formated column needs to be: ['Source', 'Teff[K]', 'e_Teff[K]', 'Luminosity[Lsun]', 'e_Luminosity[Lsun]']
         model: [str, optional] Default: 'Baraffe_n_Feiden'
-            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K, Baraffe2015 from 2000 K) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
+            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K; from 2000 K, Baraffe2015 with ATMO2020 below 0.01 Msun) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
         isochrone_data_dir: [str, optional]
             The datadir where all the data files for the isochrones are stored
         isochrone_mat_file: [str, optional] Default = ''
@@ -637,7 +637,7 @@ def derive_stellar_mass_age_uniprior(df_prop, model='Baraffe_n_Feiden', isochron
             DataFrame containing stellar properties (Teff, Luminosity, etc.).
             The formated column needs to be: ['Source', 'Teff[K]', 'e_Teff[K]', 'Luminosity[Lsun]', 'e_Luminosity[Lsun]']
         model: [str, optional] Default: 'Baraffe_n_Feiden'
-            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K, Baraffe2015 from 2000 K) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
+            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K; from 2000 K, Baraffe2015 with ATMO2020 below 0.01 Msun) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
         isochrone_data_dir: [str, optional]
             The datadir where all the data files for the isochrones are stored
         isochrone_mat_file: [str, optional] Default = ''
@@ -745,7 +745,7 @@ def derive_stellar_mass_age_uniprior(df_prop, model='Baraffe_n_Feiden', isochron
         #         print(f'Adopted the customize track from %s.'%(isochrone_mat_file))
                 
         # else:
-        #     # raise ValueError(f"Invalid model: {model}. Please choose from 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K, Baraffe2015 from 2000 K) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix.")
+        #     # raise ValueError(f"Invalid model: {model}. Please choose from 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K; from 2000 K, Baraffe2015 with ATMO2020 below 0.01 Msun) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix.")
         
         #     raise ValueError(f"Invalid model: {model}. Please choose from 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'Feiden2016_magnetic', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'siess2000', 'spots0169', 'spots0339', 'spots0508', 'spots0847', 'pisa', or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix.")
         
@@ -884,7 +884,7 @@ def derive_stellar_mass_age_legacy(df_prop, model='Baraffe_n_Feiden', isochrone_
             DataFrame containing stellar properties (Teff, Luminosity, etc.).
             The formated column needs to be: ['Source', 'Teff[K]', 'e_Teff[K]', 'Luminosity[Lsun]', 'e_Luminosity[Lsun]']
         model: [str, optional] Default: 'Baraffe_n_Feiden'
-            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K, Baraffe2015 from 2000 K) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
+            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K; from 2000 K, Baraffe2015 with ATMO2020 below 0.01 Msun) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
         isochrone_data_dir: [str, optional]
             The datadir where all the data files for the isochrones are stored
         isochrone_mat_file: [str, optional] Default = ''
@@ -1098,7 +1098,7 @@ def derive_stellar_mass_age_closest_track(df_prop,  model='Baraffe_n_Feiden', is
             DataFrame containing stellar properties (Teff, Luminosity, etc.).
             The format for the columns needs to be: ['Source', 'Teff[K]', 'Luminosity[Lsun]']
         model: [str, optional] Default: 'Baraffe_n_Feiden'
-            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K, Baraffe2015 from 2000 K) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
+            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K; from 2000 K, Baraffe2015 with ATMO2020 below 0.01 Msun) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
         isochrone_data_dir: [str, optional] 
             The directory where the isochrone data is stored.
             Default = None, and data will be saved to './isochrone_data'
@@ -1234,7 +1234,7 @@ def derive_stellar_mass_assuming_age(df_prop, assumed_age, model='Baraffe_n_Feid
         e_assumed_age: [float, optional] unit yrs (NOT considered for now)
             Uncertainty in the assumed age. Can be a single value or an array. Default is None.
         model: [str, optional] Default: 'Baraffe_n_Feiden'
-            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K, Baraffe2015 from 2000 K) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
+            model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2',  'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K; from 2000 K, Baraffe2015 with ATMO2020 below 0.01 Msun) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file. See user manual for how to set up your own isochrone matrix."
         isochrone_data_dir: [str, optional]
             The directory where the isochrone data is stored.
         isochrone_mat_file: [str, optional] Default = ''
@@ -1443,7 +1443,7 @@ def derive_stellar_mass_assuming_age_closest_trk(df_prop, assumed_age, model='Ba
         assumed_age: [float] unit yrs
             The assumed age of the stars (in years). Can be a single value or an array.
         model: [str, optional] Default: 'Baraffe_n_Feiden'
-            Model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2', 'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K, Baraffe2015 from 2000 K) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file.
+            Model for selecting evolutionary tracks: 'Baraffe_n_Feiden', 'Baraffe2015', 'Feiden2016', 'PARSEC_v2p0' (same as 'PARSEC'), 'PARSEC_v1p2', 'MIST_v1p2' (same as 'MIST'), 'ATMO2020' (substellar, 0.0005-0.075 Msun), 'Baraffe_n_ATMO2020' (per target: ATMO2020 below 2000 K; from 2000 K, Baraffe2015 with ATMO2020 below 0.01 Msun) or 'customize'. If you want to use the model = 'customize', you need to provide the absolute directory for the isochrone matrix file isochrone_mat_file.
         isochrone_data_dir: [str, optional]
             The directory where the isochrone data is stored.
         isochrone_mat_file: [str, optional] Default = ''
