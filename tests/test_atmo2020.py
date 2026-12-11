@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from ysoisochrone import registry, utils
+from ysoisochrone import bayesian, registry, utils
 from ysoisochrone.isochrone import Isochrone
 
 FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'atmo2020_fixture')
@@ -159,3 +159,46 @@ def test_other_tracks_unchanged():
     iso.set_tracks('Baraffe2015')
     assert iso.track_type == 'baraffe2015'
     assert iso.masses.max() > 1.0
+
+
+# --- Baraffe_n_ATMO2020 combined model (v1.3.0) ----------------------------------------------
+
+def test_hybrid_track_selection():
+    from ysoisochrone import registry
+    # ATMO 2020 below 2000 K, Baraffe 2015 from 2000 K
+    assert registry.hybrid_track('Baraffe_n_ATMO2020', 1900.0) == 'atmo2020'
+    assert registry.hybrid_track('Baraffe_n_ATMO2020', 1999.9) == 'atmo2020'
+    assert registry.hybrid_track('Baraffe_n_ATMO2020', 2000.0) == 'baraffe2015'
+    assert registry.hybrid_track('baraffe_n_atmo', 2100.0) == 'baraffe2015'
+    # the default model keeps its rule: Feiden only above 3900 K, NaN goes to Baraffe
+    assert registry.hybrid_track('Baraffe_n_Feiden', 3900.0) == 'baraffe2015'
+    assert registry.hybrid_track('Baraffe_n_Feiden', 3900.1) == 'feiden2016'
+    assert registry.hybrid_track('Baraffe_n_Feiden', np.nan) == 'baraffe2015'
+    # single models are not combined models
+    assert registry.hybrid_track('Baraffe2015', 1900.0) is None
+    assert registry.hybrid_track('ATMO2020', 1900.0) is None
+
+
+def test_baraffe_n_atmo2020_uses_one_model_per_target():
+    """A 1900 K target gets exactly the ATMO2020 result, a 2100 K target exactly the Baraffe2015 result."""
+    lum = np.array([10**-3.6, 10**-3.4])
+    df = pd.DataFrame({'Source': ['cool_1900K', 'warm_2100K'], 'Teff[K]': [1900.0, 2100.0],
+                       'e_Teff[K]': [100.0, 100.0], 'Luminosity[Lsun]': lum,
+                       'e_Luminosity[Lsun]': lum * np.log(10) * 0.2})
+    m_c, a_c, *_ = bayesian.derive_stellar_mass_age(df, model='Baraffe_n_ATMO2020')
+    m_a, a_a, *_ = bayesian.derive_stellar_mass_age(df.iloc[[0]], model='ATMO2020')
+    m_b, a_b, *_ = bayesian.derive_stellar_mass_age(df.iloc[[1]], model='Baraffe2015')
+    assert np.allclose(m_c[0], m_a[0]) and np.allclose(a_c[0], a_a[0])
+    assert np.allclose(m_c[1], m_b[0]) and np.allclose(a_c[1], a_b[0])
+
+
+def test_baraffe_n_atmo2020_other_entry_points():
+    lum = np.array([10**-3.6, 10**-3.4])
+    df = pd.DataFrame({'Source': ['cool_1900K', 'warm_2100K'], 'Teff[K]': [1900.0, 2100.0],
+                       'e_Teff[K]': [100.0, 100.0], 'Luminosity[Lsun]': lum,
+                       'e_Luminosity[Lsun]': lum * np.log(10) * 0.2})
+    res = bayesian.derive_stellar_mass_assuming_age(df, assumed_age=30e6, model='Baraffe_n_ATMO2020')
+    res_a = bayesian.derive_stellar_mass_assuming_age(df.iloc[[0]], assumed_age=30e6, model='ATMO2020')
+    assert np.allclose(np.asarray(res[0])[0], np.asarray(res_a[0])[0])
+    out = bayesian.derive_stellar_mass_age_closest_track(df, model='Baraffe_n_ATMO2020')
+    assert np.all(np.isfinite(np.asarray(out[0], dtype=float)))
